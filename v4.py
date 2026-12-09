@@ -1,0 +1,152 @@
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+import json
+import os
+
+from openrouter import OpenRouter
+from pathlib import Path
+from dotenv import load_dotenv
+
+env_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(env_path)
+api_key = os.getenv("OPENROUTER_API_KEY")
+if not api_key:
+    raise ValueError("OPENROUTER_API_KEY not found in environment variables.")
+
+client = OpenRouter(api_key=api_key)
+MODEL = "google/gemini-3.5-flash-lite"
+
+WORKSPACE = Path(__file__).resolve().parent / "workspace"
+MEMORY_FILE = Path(__file__).parent / "memory.md"
+
+def load_memory() -> str:
+    if MEMORY_FILE.is_file():
+        return MEMORY_FILE.read_text(encoding='utf-8')
+    return "(nothing saved yet)"
+
+def save_memory(fact: str) -> str:
+    """Append one fact about the user to long-term memory."""
+    with MEMORY_FILE.open("a", encoding="utf-8") as f:
+        f.write(f"- {fact}\n")
+    return f"saved: {fact}"
+
+# -----------TOOLS--------
+
+def list_files() -> str:
+    """List the files in the workspace folder."""
+    return "\n".join(p.name for p in WORKSPACE.iterdir()) or "(empty)"
+
+def read_file(filename: str) -> str:
+    """Read the content of a file in the workspace folder."""
+    path = WORKSPACE / filename
+    if not path.is_file():
+        return f"error: no file named {filename} in workspace"
+    return path.read_text(encoding='utf-8')
+
+def write_file(filename: str, content: str) -> str:
+    """Write or overwrite a file in the workspace folder."""
+    (WORKSPACE / filename).write_text(content, encoding="utf-8")
+    return f"wrote {filename} to workspace"
+
+TOOLS = {"list_files": list_files, "read_file": read_file, "write_file": write_file, "save_memory": save_memory}
+
+TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_files",
+            "description": "List the files in the user's workspace folder.",
+            "parameters": {
+                "type": "object", 
+                "properties": {}
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Read one file from the user's workspace folder.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filename": {"type": "string"}},
+                "required": ["filename"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "Write or overwrite a file in the user's workspace folder.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filename": {"type": "string"},
+                    "content": {"type": "string"}
+                },
+                "required": ["filename", "content"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_memory",
+            "description": (
+                "Save one short fact about the user to long-term memory."
+                "Use whenever you learn something worh remembering: their "
+                "name, preferences, projects, recurring tasks."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"fact": {"type": "string"}},
+                "required": ["fact"],
+            }
+        }
+    }
+]
+
+SYSTEM_PROMPT = """You are a very helpful assistant that is helping a college student gather their assignments and create a study plan.
+Here is what you remember about the user from previous sessions: {memory}
+When you learn a new lasting fact about the user, save it with save_memory."""
+
+def run_agent(messages: list) -> str:
+    while True:
+        response = client.chat.send(
+            model=MODEL,
+            messages=messages,
+            tools=TOOL_SCHEMAS
+        )
+        message = response.choices[0].message
+        messages.append(message)
+
+        if not message.tool_calls:
+            return message.content or ""
+
+        for call in message.tool_calls:
+            args = json.loads(call.function.arguments or "{}")
+            print(f" [tool] {call.function.name}({args})")
+            result = TOOLS[call.function.name](**args)
+            messages.append(
+                {"role": "tool", "tool_call_id": call.id, "content": result}
+            )
+
+   
+
+if __name__ == "__main__":
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT.format(memory=load_memory())}
+    ]
+    print(f"Coach Cram ({MODEL}) is ready to help you with your assignments and study plan! - ctrl+c to quit")
+    try:
+        while True:
+            question = input("\nYou: ")
+            messages.append({
+                "role": "user",
+                "content": question
+            })
+            print("\nCoach Cram: ", run_agent(messages))
+    except (EOFError, KeyboardInterrupt):
+        print("\nGoodbye!")
