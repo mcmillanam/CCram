@@ -1,0 +1,5 @@
+Summary of Algorithms II Final Exam Study Notes:
+- Dynamic Programming: Solves problems by breaking them into overlapping subproblems and storing results.
+- Backtracking: Explores possible solutions and abandons dead-end paths.
+- Branch and Bound: Eliminates branches that cannot yield a better solution than the current best.
+- NP-Hard: Problems to which every problem in NP can be reduced in polynomial time.
