@@ -109,7 +109,7 @@ PENDING_STUDY_PLAN = None
 WEB_APPROVAL_HANDLER = None
 TIME_SERVER_EXECUTABLE = shutil.which("mcp-server-time")
 MCP_SERVERS = {
-    "time": StdioServerParameters(command=TIEM_SERVER_EXECUTABLE or "uvx", args=[] if TIME_SERVER_EXECUTABLE else ["mcp-server-time"], env={"PYTHONIOENCODING": "utf-8"}),
+    "time": StdioServerParameters(command=TIME_SERVER_EXECUTABLE or "uvx", args=[] if TIME_SERVER_EXECUTABLE else ["mcp-server-time"], env={"PYTHONIOENCODING": "utf-8"}),
     "fetch": StdioServerParameters(command=sys.executable, args=[str(ROOT / "secure_fetch_server.py")], env={"PYTHONIOENCODING": "utf-8"}),
 }
 ALLOWED_FETCH_URLS = {
