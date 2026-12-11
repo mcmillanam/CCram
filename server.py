@@ -4,6 +4,7 @@ import asyncio
 from uuid import uuid4
 from pydantic import BaseModel, Field, StrictBool
 import harness
+from data_paths import STUDY_PLAN_FILE
 from typing import Literal
 from contextlib import (
     asynccontextmanager,
@@ -27,7 +28,6 @@ ROOT = Path(__file__).resolve().parent
 
 FRONTEND_DIR = ROOT / "frontend"
 
-STUDY_PLAN_FILE = ROOT / "study_plan.txt"
 
 # -------- AGENT APPLICATION STATE --------
 

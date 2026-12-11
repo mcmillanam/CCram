@@ -19,6 +19,9 @@ workspace/
 study_plan.txt
 .study_plan_*.tmp
 
+# Docker persistent personal data
+docker-data/
+
 # Virtual environments
 .venv
 .venv/

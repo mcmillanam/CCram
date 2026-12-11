@@ -16,11 +16,11 @@ from urgency import (
     PRIORITY_ORDER,
     calculate_urgency
 )
-
+from data_paths import DATABASE_PATH
 
 ROOT = Path(__file__).resolve().parent
 
-DATABASE_PATH = ROOT / "coach_cram.db"
+
 
 
 # -------- DATABASE CONNECTION --------

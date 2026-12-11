@@ -1,0 +1,24 @@
+# Exclude everything by default
+**
+
+# Python application files
+!*.py
+
+# Dependency configuration
+!pyproject.toml
+!uv.lock
+!README.md
+
+# Frontend application
+!frontend/
+!frontend/**
+
+# Never include environment or private data
+**/.env
+**/.env.*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/memory.md
+**/study_plan.txt

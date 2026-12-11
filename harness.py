@@ -3,6 +3,11 @@ sys.stdout.reconfigure(encoding='utf-8')
 import json
 import re
 import os
+from data_paths import (
+    WORKSPACE,
+    MEMORY_FILE,
+    STUDY_PLAN_FILE
+)
 import asyncio
 from contextlib import AsyncExitStack
 from mcp import ClientSession, StdioServerParameters
@@ -98,10 +103,7 @@ TOOL_PERMISSIONS = {
 }
 
 ROOT = Path(__file__).parent
-WORKSPACE = Path(__file__).resolve().parent / "workspace"
 SESSION_RUN_IDS = set()
-MEMORY_FILE = ROOT / "memory.md"
-STUDY_PLAN_FILE = ROOT.resolve() / "study_plan.txt"
 PENDING_STUDY_PLAN = None
 WEB_APPROVAL_HANDLER = None
 MCP_SERVERS = {

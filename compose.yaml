@@ -1,0 +1,46 @@
+services:
+
+  coach-cram:
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: coach-cram:v1.0.0
+
+    container_name: coach-cram
+
+    init: true
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      COACH_CRAM_DATA_DIR: /data
+      COACH_CRAM_ORIGIN: http://127.0.0.1:8000
+      COACH_CRAM_AUTH_REQUIRED: "false"
+      PORT: "8000"
+
+    volumes:
+      - ./docker-data:/data
+
+    restart: unless-stopped
+
+    healthcheck:
+
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
+
+      interval: 30s
+
+      timeout: 10s
+
+      retries: 3
+
+      start_period: 60s

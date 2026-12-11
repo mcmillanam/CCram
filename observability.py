@@ -4,9 +4,10 @@ import uuid
 
 from datetime import datetime, timezone
 from pathlib import Path
+from data_paths import TRACE_DIR
 
 
-TRACE_DIR = Path(__file__).resolve().parent / "traces"
+
 TRACE_DIR.mkdir(exist_ok=True)
 
 
