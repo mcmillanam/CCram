@@ -1,4 +1,4 @@
-from harness import validate_fetch_args
+﻿from agent import validate_fetch_args
 
 
 def test_allowed_url(url):

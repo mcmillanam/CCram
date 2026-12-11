@@ -1,9 +1,9 @@
-import json
+﻿import json
 from pathlib import Path
 import asyncio
 from uuid import uuid4
 from pydantic import BaseModel, Field, StrictBool
-import harness
+import agent
 from data_paths import STUDY_PLAN_FILE
 from typing import Literal
 from contextlib import (
@@ -47,16 +47,16 @@ async def lifespan(app: FastAPI):
 
     initialize_database()
 
-    async with harness.client, AsyncExitStack() as stack:
+    async with agent.client, AsyncExitStack() as stack:
 
-        connected = await harness.connect_mcp(stack)
+        connected = await agent.connect_mcp(stack)
 
         if not connected:
             raise RuntimeError(
                 "Unable to initialize MCP servers."
             )
 
-        harness.WEB_APPROVAL_HANDLER = browser_approval
+        agent.WEB_APPROVAL_HANDLER = browser_approval
 
         print("[server] Coach Cram backend initialized.")
         print("[server] Agent and MCP tools are ready.")
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
                 with suppress(asyncio.CancelledError):
                     await job_task
 
-            harness.WEB_APPROVAL_HANDLER = None
+            agent.WEB_APPROVAL_HANDLER = None
 
             print("[server] Coach Cram backend stopped.")
 
@@ -366,7 +366,7 @@ async def execute_job(job: dict, operation):
         job["approval"] = None
 
         job["pending_plan"] = (
-            harness.PENDING_STUDY_PLAN is not None
+            agent.PENDING_STUDY_PLAN is not None
         )
 
 
@@ -414,7 +414,7 @@ async def chat(request: ChatRequest):
         )
 
     return start_job(
-        lambda: harness.run_agent(message)
+        lambda: agent.run_agent(message)
     )
 
 
@@ -482,7 +482,7 @@ async def submit_approval(
 @app.post("/api/study-plan/save")
 async def save_study_plan():
 
-    if harness.PENDING_STUDY_PLAN is None:
+    if agent.PENDING_STUDY_PLAN is None:
 
         raise HTTPException(
             status_code=409,
@@ -490,7 +490,7 @@ async def save_study_plan():
         )
 
     return start_job(
-        harness.approve_pending_study_plan
+        agent.approve_pending_study_plan
     )
 
 # -------- ASSIGNMENT APPROVAL --------
@@ -501,15 +501,15 @@ async def execute_assignment_change(
     operation
 ):
 
-    trace = harness.Trace(harness.MODEL)
+    trace = agent.Trace(agent.MODEL)
 
-    harness.SESSION_RUN_IDS.add(trace.run_id)
+    agent.SESSION_RUN_IDS.add(trace.run_id)
 
     status = "failed"
 
     try:
 
-        approved = await harness.request_approval(
+        approved = await agent.request_approval(
             name=tool_name,
             args=arguments,
             trace=trace,
@@ -542,7 +542,7 @@ async def execute_assignment_change(
             )
 
         # Prevent approval of an outdated study proposal
-        harness.PENDING_STUDY_PLAN = None
+        agent.PENDING_STUDY_PLAN = None
 
         trace.log(
             "assignment_change_completed",
@@ -600,7 +600,7 @@ async def create_assignment(request: AssignmentRequest):
     if arguments["estimated_hours"] is None:
 
         arguments["estimated_hours"] = (
-            harness.estimate_assignment_hours(
+            agent.estimate_assignment_hours(
                 arguments["assignment_type"]
             )
         )
@@ -609,7 +609,7 @@ async def create_assignment(request: AssignmentRequest):
         lambda: execute_assignment_change(
             "add_assignment",
             arguments,
-            lambda: harness.add_assignment(**arguments)
+            lambda: agent.add_assignment(**arguments)
         )
     )
 
@@ -636,7 +636,7 @@ async def edit_assignment(
                 "current_title": current["title"],
                 "changes": arguments
             },
-            lambda: harness.update_assignment(
+            lambda: agent.update_assignment(
                 assignment_id,
                 **arguments
             )
@@ -663,7 +663,7 @@ async def change_assignment_status(
                 "previous_status": current["status"],
                 "new_status": request.status
             },
-            lambda: harness.update_assignment_status(
+            lambda: agent.update_assignment_status(
                 assignment_id,
                 request.status
             )
@@ -686,7 +686,7 @@ async def remove_assignment(assignment_id: int):
                 "title": current["title"],
                 "course": current["course"]
             },
-            lambda: harness.delete_assignment(
+            lambda: agent.delete_assignment(
                 assignment_id
             )
         )

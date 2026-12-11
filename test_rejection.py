@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import json
 
 from types import SimpleNamespace
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-import harness
+import agent
 import observability
 
 
@@ -84,17 +84,17 @@ async def test_rejection_persistence():
         trace_dir = Path(directory)
 
         with (
-            patch.object(harness, "client", fake_client),
-            patch.object(harness, "call_tool", fake_tool),
-            patch.object(harness, "messages", []),
-            patch.object(harness, "SESSION_RUN_IDS", set()),
-            patch.object(harness, "SIMULATE_MODEL_TIMEOUT", False),
-            patch.object(harness, "SIMULATE_TOOL_TIMEOUT", False),
+            patch.object(agent, "client", fake_client),
+            patch.object(agent, "call_tool", fake_tool),
+            patch.object(agent, "messages", []),
+            patch.object(agent, "SESSION_RUN_IDS", set()),
+            patch.object(agent, "SIMULATE_MODEL_TIMEOUT", False),
+            patch.object(agent, "SIMULATE_TOOL_TIMEOUT", False),
             patch.object(observability, "TRACE_DIR", trace_dir),
             patch("builtins.input", return_value="n") as approval
         ):
 
-            await harness.run_agent(
+            await agent.run_agent(
                 "Perform two sensitive test actions."
             )
 
