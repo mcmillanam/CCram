@@ -41,6 +41,7 @@ from planner import (
     validate_multi_day_study_plan,
     format_multi_day_study_plan
 )
+from tempfile import NamedTemporaryFile
 
 env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(env_path)
@@ -100,6 +101,9 @@ ROOT = Path(__file__).parent
 WORKSPACE = Path(__file__).resolve().parent / "workspace"
 SESSION_RUN_IDS = set()
 MEMORY_FILE = ROOT / "memory.md"
+STUDY_PLAN_FILE = ROOT.resolve() / "study_plan.txt"
+PENDING_STUDY_PLAN = None
+WEB_APPROVAL_HANDLER = None
 MCP_SERVERS = {
     "time": StdioServerParameters(command="uvx", args=["mcp-server-time"], env={"PYTHONIOENCODING": "utf-8"}),
     "fetch": StdioServerParameters(command=sys.executable, args=[str(ROOT / "secure_fetch_server.py")], env={"PYTHONIOENCODING": "utf-8"}),
@@ -405,8 +409,11 @@ a study plan.
 by tools rather than inventing dates.
 - You may choose which tools to use and in what order.
 - After developing your proposed study plan, call
-validate_study_plan with your selected assignments,
-allocated hours, and explanations.
+validate_multi_day_study_plan with your selected assignments,
+study dates, allocated hours, and explanations.
+- For a single-day study plan, submit one day to validate_multi_day_study_plan.
+- For a multi-day study plan, submit all relevant study dates to validate_multi_day_study_plan.
+- Do not use validate_study_plan directly when generating a study plan for the student.
 - Use the actual assignment IDs retrieved from the database.
 - If validation fails, examine the errors and revise your
 proposal. Validate the revised proposal before presenting it.
@@ -429,6 +436,21 @@ All database modifications require human approval.
   within its allocated study time.
 - Clearly disclose assumptions about assignment
   difficulty and remaining workload.
+- Before generating a study plan, establish the student's
+  available study hours and intended planning period.
+- If the the student provides only a number of hours 
+  without specifying a planning period, ask whether 
+  those hours are intended for a single day or multiple days.
+- Do not assume that the student intends to study all
+  available hours in one session.
+- Distinguish total available hours from available hours per day.
+- If the student delegates the distribution of
+  their total available hours across multiple days, independently
+  decide the daily allocation.
+- Consider the current local time when planning study
+  sessions for today.
+- Never invent availability or assume that a student
+  can study beyond the hours remaining in a day.
 
 Study planning and database modification rules:
 
@@ -537,6 +559,24 @@ Multi-day planning accuracy:
   validation warnings directly to the student.
 - You remain responsible for all assignment selection,
   scheduling, prioritization, and time allocation decisions.
+
+Study plan saving rules:
+
+- Approved study plans are stored in study_plan.txt,
+  not in the assignment database.
+- A successfully validated study plan becomes an
+  unapproved proposal.
+- The harness manages study plan approval and file
+  replacement.
+- Inform the student that they can use /save-plan
+  to review and approve the proposed study plan.
+- The student may also use straightforward requests
+  such as "Save this study plan."
+- Do not claim that saving study plans is unsupported.
+- Never claim that a study plan has been saved
+  before the harness confirms the operation.
+- Never use write_file to bypass the dedicated
+  study plan approval mechanism.
 
 Human approval rules:
 
@@ -721,24 +761,44 @@ async def request_approval(
     print("\nProposed arguments:")
     print(json.dumps(args, indent=2, ensure_ascii=True))
 
-    while True:
+    decision_source = "human"
 
-        answer = await asyncio.to_thread(
-            input,
-            "\nApprove this action? (y/n): "
-        )
+    if WEB_APPROVAL_HANDLER is not None:
 
-        answer = answer.strip().lower()
+        try:
 
-        if answer in ("y", "yes"):
-            approved = True
-            break
+            approved = await WEB_APPROVAL_HANDLER(
+                name,
+                args
+            )
 
-        if answer in ("n", "no"):
+        except TimeoutError:
+
             approved = False
-            break
+            decision_source = "timeout"
 
-        print("Please enter y or n.")
+            print("[approval] Browser approval expired.")
+
+    else:
+
+        while True:
+
+            answer = await asyncio.to_thread(
+                input,
+                "\nApprove this action? (y/n): "
+            )
+
+            answer = answer.strip().lower()
+
+            if answer in ("y", "yes"):
+                approved = True
+                break
+
+            if answer in ("n", "no"):
+                approved = False
+                break
+
+            print("Please enter y or n.")
 
     trace.log(
         "approval_decision",
@@ -746,7 +806,7 @@ async def request_approval(
         tool=name,
         tool_call_id=tool_call_id,
         approved=approved,
-        decision_source="human"
+        decision_source="decision_source"
     )
 
     if approved:
@@ -831,16 +891,23 @@ def is_study_planning_request(text: str) -> bool:
 
 def is_study_planning_followup(text: str) -> bool:
 
-    # Detect short availability responses
-    if not re.fullmatch(
-        r"\d+(?:\.\d+)?\s*hours?"
-        r"(?:\s+(?:each day|per day|daily))?[.!]?",
-        text.strip(),
-        re.IGNORECASE
-    ):
+    def is_availability_reply(value: str) -> bool:
+
+        return bool(
+            re.fullmatch(
+                r"(?:for\s+|over\s+)?"
+                r"\d+(?:\.\d+)?\s*"
+                r"(?:hours?|days?)"
+                r"(?:\s+(?:each day|per day|daily|total))?"
+                r"[.!?]?",
+                value.strip(),
+                re.IGNORECASE
+            )
+        )
+
+    if not is_availability_reply(text):
         return False
 
-    # Locate the most recent user message
     for message in reversed(messages):
 
         if (
@@ -852,12 +919,16 @@ def is_study_planning_followup(text: str) -> bool:
                 "content", ""
             )
 
-            return (
-                isinstance(previous_message, str)
-                and is_study_planning_request(
-                    previous_message
-                )
-            )
+            if not isinstance(previous_message, str):
+                return False
+
+            if is_study_planning_request(previous_message):
+                return True
+
+            if is_availability_reply(previous_message):
+                continue
+
+            return False
 
     return False
 
@@ -1100,7 +1171,6 @@ def select_tool_schemas(
             "list_assignments",
             "list_assignments_by_urgency",
             "get_current_time",
-            "validate_study_plan",
             "validate_multi_day_study_plan"
         }
 
@@ -1208,6 +1278,9 @@ def enforce_context_budget(
 
 async def run_agent(user_message: str, allow_tools: bool = True) -> str:
 
+    global PENDING_STUDY_PLAN
+    # Clear the previous unapproved proposal
+    PENDING_STUDY_PLAN = None
     # Create a unique trace for this user request
     trace = Trace(MODEL)
     SESSION_RUN_IDS.add(trace.run_id)
@@ -1476,7 +1549,20 @@ async def run_agent(user_message: str, allow_tools: bool = True) -> str:
                             "content": final_response
                         }
 
-                        return final_response
+                        PENDING_STUDY_PLAN = {
+                            "source_run_id": trace.run_id,
+                            "validation_json": json.dumps(
+                                latest_multi_day_validation,
+                                ensure_ascii=False,
+                                allow_nan=False
+                            ),
+                            "displayed_plan": final_response
+                        }
+                        return (
+                            final_response
+                            + "\n\nUse /save-plan to approve this study plan."
+                            + "\nUser /discard-plan to discard this proposal."
+                        )
 
                     else:
 
@@ -2286,6 +2372,9 @@ def show_help():
     print("/reset - Clear conversation history and reload memory")
     print("/ask - Answer a question without using tools")
     print("/help   - Display available commands")
+    print("/plan - Display the current saved study plan")
+    print("/save-plan - Approve and save the proposed study plan")
+    print("/discard-plan - Discard the pending study plan")
     print("/quit   - Exit Coach Cram")
 
 def handle_command(line: str) -> bool:
@@ -2323,7 +2412,213 @@ def handle_command(line: str) -> bool:
         print("Unknown command. Type /help.")
     return True
 
+def write_study_plan(content: str):
+    """Replace the current study plan safely."""
+
+    temporary_path = None
+
+    try:
+
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=STUDY_PLAN_FILE.parent,
+            prefix=".study_plan_",
+            suffix=".tmp",
+            delete=False
+        ) as temporary_file:
+
+            temporary_path = Path(temporary_file.name)
+
+            temporary_file.write(content)
+            temporary_file.flush()
+
+            os.fsync(temporary_file.fileno())
+
+        # Replace the old plan only after writing succeeds
+        os.replace(
+            temporary_path,
+            STUDY_PLAN_FILE
+        )
+
+    finally:
+
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+async def approve_pending_study_plan():
+    """Review and save the latest study plan proposal."""
+
+    global PENDING_STUDY_PLAN
+
+    if PENDING_STUDY_PLAN is None:
+
+        print("[planner] No pending study plan is available.")
+
+        return "No pending study plan is available."
+
+    proposal = PENDING_STUDY_PLAN
+
+    # Prevent repeated approval of the same proposal
+    PENDING_STUDY_PLAN = None
+
+    trace = Trace(MODEL)
+    SESSION_RUN_IDS.add(trace.run_id)
+
+    status = "failed"
+
+    try:
+
+        validation = json.loads(
+            proposal["validation_json"]
+        )
+
+        trace.log(
+            "study_plan_approval_started",
+            source_run_id=proposal["source_run_id"]
+        )
+
+        # Display the exact proposed study plan
+        print("\n--- Study Plan Review ---")
+        print(proposal["displayed_plan"])
+
+        approved = await request_approval(
+            name="save_study_plan",
+            args={
+                "filename": STUDY_PLAN_FILE.name,
+                "source_run_id": proposal["source_run_id"],
+                "total_allocated_hours": (
+                    validation["total_allocated_hours"]
+                ),
+                "overwrite_existing_plan": (
+                    STUDY_PLAN_FILE.exists()
+                ),
+                "plan_preview": proposal["displayed_plan"]
+            },
+            trace=trace,
+            step=1,
+            tool_call_id="manual_study_plan_approval"
+        )
+
+        if not approved:
+
+            status = "rejected"
+
+            trace.log(
+                "study_plan_rejected",
+                source_run_id=proposal["source_run_id"]
+            )
+
+            print(
+                "[planner] Proposal rejected. "
+                "Your existing saved study plan "
+                "has not changed."
+            )
+
+            return "Proposal rejected. Your saved plan has not changed."
+
+        # Reconstruct the original validation arguments
+        days = [
+            {
+                "date": day["date"],
+                "available_hours": day["available_hours"],
+                "allocations": [
+                    {
+                        "assignment_id": allocation["assignment_id"],
+                        "hours": allocation["allocated_hours"],
+                        "reason": allocation["reason"]
+                    }
+                    for allocation in day["allocations"]
+                ]
+            }
+            for day in validation["days"]
+        ]
+
+        # Check that the planning information has not changed
+        current_validation = json.loads(
+            validate_multi_day_study_plan(days)
+        )
+
+        if (
+            not current_validation["valid"]
+            or current_validation != validation
+        ):
+            raise ValueError(
+                "Planning information has changed. "
+                "Generate a new study plan before saving."
+            )
+
+        # Save the exact proposal reviewed by the student
+        write_study_plan(
+            proposal["displayed_plan"]
+            .replace(
+                "Proposed Study Plan\n",
+                "Approved Study Plan\n",
+                1
+            )
+            .replace(
+                "This is a validated proposal, not a saved study plan.",
+                "This is the current approved study plan."
+            )
+        )
+
+        trace.log(
+            "study_plan_saved",
+            source_run_id=proposal["source_run_id"],
+            filename=STUDY_PLAN_FILE.name,
+            total_allocated_hours=(
+                validation["total_allocated_hours"]
+            )
+        )
+
+        status = "completed"
+
+        print("[planner] Study plan approved and saved.")
+        print(f"[planner] File: {STUDY_PLAN_FILE}")
+        return "Study plan approved and saved."
+
+    except Exception as error:
+
+        trace.log(
+            "study_plan_save_failed",
+            error_type=type(error).__name__
+        )
+
+        print(
+            f"[planner] Unable to save study plan: {error}"
+        )
+        return "Unable to save the study plan. Check the server logs."
+
+    finally:
+
+        trace.finish(status)
+
+def show_saved_study_plan():
+    """Display the currently approved study plan."""
+
+    if not STUDY_PLAN_FILE.is_file():
+
+        print("[planner] No saved study plan is available.")
+
+        return
+
+    try:
+
+        content = STUDY_PLAN_FILE.read_text(
+            encoding="utf-8"
+        )
+
+        print("\n--- Current Study Plan ---\n")
+        print(content)
+
+    except OSError as error:
+
+        print(
+            f"[planner] Unable to read study plan: {error}"
+        )
+
 async def main():
+    global PENDING_STUDY_PLAN
     # Initialize persistent assignment storage
     initialize_database()
     async with client, AsyncExitStack() as stack:
@@ -2370,6 +2665,40 @@ async def main():
                 if question.strip().lower() == "/ask":
                     print("Usage: /ask <question>")
                     continue
+
+                # -------- STUDY PLAN COMMANDS --------
+
+                if (
+                    question.strip().lower() == "/save-plan"
+
+                    or re.fullmatch(
+                        r"(?:(?:i would like to|i want to|please) )?"
+                        r"(?:save|approve|accept) "
+                        r"(?:this |the |my |current )?"
+                        r"(?:study )?plan[.!]?",
+                        question.strip(),
+                        re.IGNORECASE
+                    )
+                ):
+
+                    await approve_pending_study_plan()
+                    continue
+
+                if question.strip().lower() == "/plan":
+                    show_saved_study_plan()
+                    continue
+
+                if question.strip().lower() == "/discard-plan":
+                    PENDING_STUDY_PLAN = None
+                    print(
+                        "[planner] Pending proposal discarded. "
+                        "Your saved plan has not changed."
+                    )
+                    continue
+
+                if question.strip().lower() == "/reset":
+                    PENDING_STUDY_PLAN = None
+
                 # Process local terminal commands
                 if handle_command(question):
                     continue

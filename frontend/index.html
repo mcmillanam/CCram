@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Coach Cram</title>
+
+    <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <h1>🎓 Coach Cram</h1>
+            <p>Personal AI Study Agent</p>
+        </div>
+
+        <nav>
+
+            <button class="nav-button active"
+                    data-page="dashboard">
+                Dashboard
+            </button>
+
+            <button class="nav-button"
+                    data-page="assignments">
+                Assignments
+            </button>
+
+            <button class="nav-button"
+                    data-page="study-plan">
+                Study Plan
+            </button>
+
+            <button class="nav-button"
+                    data-page="agent-chat">
+                Agent Chat
+            </button>
+
+            <button class="nav-button" disabled>
+                Canvas — Coming Soon
+            </button>
+
+            <button class="nav-button" disabled>
+                Activity — Coming Soon
+            </button>
+
+        </nav>
+
+        <div id="connection-status">
+            Connecting to backend...
+        </div>
+
+    </aside>
+
+    <main class="main-content">
+
+        <!-- Dashboard Page -->
+
+        <section id="dashboard" class="page active">
+
+            <header>
+                <h2>Dashboard</h2>
+                <p>Your academic workload at a glance.</p>
+            </header>
+
+            <div class="statistics">
+
+                <div class="card">
+                    <p>Total Assignments</p>
+                    <h3 id="total-assignments">—</h3>
+                </div>
+
+                <div class="card">
+                    <p>Pending</p>
+                    <h3 id="pending-assignments">—</h3>
+                </div>
+
+                <div class="card">
+                    <p>In Progress</p>
+                    <h3 id="in-progress-assignments">—</h3>
+                </div>
+
+                <div class="card">
+                    <p>Completed</p>
+                    <h3 id="completed-assignments">—</h3>
+                </div>
+
+                <div class="card">
+                    <p>Estimated Remaining Workload</p>
+                    <h3 id="remaining-hours">—</h3>
+                </div>
+
+                <div class="card">
+                    <p>Saved Study Plan</p>
+                    <h3 id="saved-plan-status">—</h3>
+                </div>
+
+            </div>
+
+            <button id="refresh-dashboard">
+                Refresh Dashboard
+            </button>
+
+        </section>
+
+
+        <!-- Assignments Page -->
+
+        <section id="assignments" class="page">
+
+            <header>
+                <h2>Assignments</h2>
+                <p>Your locally stored assignments.</p>
+            </header>
+
+            <div class="assignment-toolbar">
+
+                <button id="add-assignment-button">
+                    + Add Assignment
+                </button>
+
+                <button id="import-canvas-button">
+                    Import from Canvas
+                </button>
+
+            </div>
+
+            <form id="assignment-form" class="card" hidden>
+
+                <h3 id="assignment-form-title">
+                    Add Assignment
+                </h3>
+
+                <input
+                    type="hidden"
+                    id="assignment-id"
+                >
+
+                <div class="form-grid">
+
+                    <label>
+                        Assignment Title
+
+                        <input
+                            id="assignment-title"
+                            type="text"
+                            maxlength="250"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        Course
+
+                        <input
+                            id="assignment-course"
+                            type="text"
+                            maxlength="250"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        Assignment Type
+
+                        <select id="assignment-type">
+                            <option value="discussion">Discussion</option>
+                            <option value="quiz">Quiz</option>
+                            <option value="reading">Reading</option>
+                            <option value="homework">Homework</option>
+                            <option value="lab">Lab</option>
+                            <option value="essay">Essay</option>
+                            <option value="exam">Exam</option>
+                            <option value="project">Project</option>
+                            <option value="capstone">Capstone</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        Deadline (device local time)
+
+                        <input
+                            id="assignment-deadline"
+                            type="datetime-local"
+                            step="1"
+                        >
+                    </label>
+
+                    <label>
+                        Estimated Hours
+
+                        <input
+                            id="assignment-hours"
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            placeholder="Automatically estimate"
+                        >
+                    </label>
+
+                    <label>
+                        Priority
+
+                        <select id="assignment-priority">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <div class="form-actions">
+
+                    <button type="submit">
+                        Review Assignment
+                    </button>
+
+                    <button
+                        id="cancel-assignment-button"
+                        type="button"
+                    >
+                        Cancel
+                    </button>
+
+                </div>
+
+            </form>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Assignment</th>
+                            <th>Course</th>
+                            <th>Deadline</th>
+                            <th>Hours</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="assignment-table">
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <button id="refresh-assignments">
+                Refresh Assignments
+            </button>
+
+        </section>
+
+
+        <!-- Study Plan Page -->
+
+        <section id="study-plan" class="page">
+
+            <header>
+                <h2>Study Plan</h2>
+                <p>Your current approved study plan.</p>
+            </header>
+
+            <div class="card">
+
+                <pre id="study-plan-content">
+                    Loading study plan...
+                </pre>
+
+            </div>
+
+            <button id="refresh-study-plan">
+                Refresh Study Plan
+            </button>
+
+        </section>
+
+        <!-- Agent Chat Page -->
+
+        <section id="agent-chat" class="page">
+
+            <header>
+                <h2>Agent Chat</h2>
+                <p>Plan, organize and manage your assignments with Coach Cram.</p>
+            </header>
+
+            <div id="chat-messages" class="chat-messages">
+
+                <div class="chat-message assistant">
+                    Hello! I'm Coach Cram. How can I help
+                    you with your assignments today?
+                </div>
+
+            </div>
+
+            <p id="chat-status" role="status"></p>
+
+            <!-- Human Approval Panel -->
+
+            <div id="approval-panel" class="approval-panel" hidden>
+
+                <h3>Human Approval Required</h3>
+
+                <p id="approval-tool"></p>
+
+                <pre id="approval-details"></pre>
+
+                <div class="approval-actions">
+
+                    <button id="approve-action">
+                        Approve
+                    </button>
+
+                    <button id="reject-action">
+                        Reject
+                    </button>
+
+                </div>
+
+            </div>
+
+            <!-- Message Input -->
+
+            <form id="chat-form">
+
+                <textarea
+                    id="chat-input"
+                    placeholder="Ask Coach Cram anything..."
+                    rows="3"
+                    maxlength="10000"
+                    required
+                ></textarea>
+
+                <button id="chat-send" type="submit">
+                    Send Message
+                </button>
+
+            </form>
+
+            <button id="chat-save-plan" disabled>
+                Review and Save Study Plan
+            </button>
+
+        </section>
+
+        <p id="error-message" role="alert"></p>
+
+    </main>
+
+    <script src="/app.js"></script>
+
+</body>
+</html>

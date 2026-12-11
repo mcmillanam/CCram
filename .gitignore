@@ -1,18 +1,23 @@
 # Python-generated files
 __pycache__/
 *.py[oc]
+*.pyc
 build/
 dist/
 wheels/
 *.egg-info
 .env
 .env.*
+!.env.example
 memory.md
 traces/
+workspace/
 *.db
 *.db-wal
 *.db-shm
 *.db-journal
+study_plan.txt
+.study_plan_*.tmp
 
 # Virtual environments
 .venv
