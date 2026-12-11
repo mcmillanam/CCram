@@ -21,8 +21,10 @@ def install_web_security(app: FastAPI):
     username = os.getenv("COACH_CRAM_USERNAME", "")
     password = os.getenv("COACH_CRAM_PASSWORD", "")
 
-    allowed_origin = os.getenv(
-        "COACH_CRAM_ORIGIN", ""
+    allowed_origin = (
+        os.getenv("COACH_CRAM_ORIGIN")
+        or os.getenv("RENDER_EXTERNAL_URL")
+        or ""
     ).strip().rstrip("/")
 
     if auth_required and (
@@ -76,14 +78,23 @@ def install_web_security(app: FastAPI):
             "Remote Coach Cram deployments require HTTPS."
         )
 
-    if not auth_required and origin.hostname not in {
-        "127.0.0.1",
-        "localhost",
-        "::1"
-    }:
+    allow_public_access = (
+        os.getenv("COACH_CRAM_ALLOW_PUBLIC_ACCESS", "false")
+        .strip()
+        .lower() == "true"
+    )
+    if (
+        not auth_required
+        and not allow_public_access
+        and origin.hostname not in {
+            "127.0.0.1",
+            "localhost",
+            "::1"
+        }
+    ):
         raise RuntimeError(
-            "Public unauthenticated deployment requires "
-            "an isolated demonstration configuration."
+            "Public unauthenticated access must be "
+            "explicitly enabled."
         )
 
     allowed_host = origin.netloc.lower()
