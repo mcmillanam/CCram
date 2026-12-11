@@ -9,6 +9,11 @@ wheels/
 .env.*
 memory.md
 traces/
-.venv/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
 # Virtual environments
 .venv
+.venv/

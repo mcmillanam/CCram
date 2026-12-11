@@ -47,6 +47,49 @@ def get_connection():
     finally:
         connection.close()
 
+def migrate_assignment_schema(connection):
+    """Add Canvas integration fields to existing databases."""
+
+    columns = {
+        row["name"]
+        for row in connection.execute(
+            "PRAGMA table_info(assignments)"
+        ).fetchall()
+    }
+
+    if "source" not in columns:
+
+        connection.execute("""
+            ALTER TABLE assignments
+            ADD COLUMN source TEXT NOT NULL
+            DEFAULT 'manual'
+        """)
+
+    if "canvas_course_id" not in columns:
+
+        connection.execute("""
+            ALTER TABLE assignments
+            ADD COLUMN canvas_course_id INTEGER
+        """)
+
+    if "canvas_assignment_id" not in columns:
+
+        connection.execute("""
+            ALTER TABLE assignments
+            ADD COLUMN canvas_assignment_id INTEGER
+        """)
+
+    # Prevent duplicate Canvas imports
+    connection.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS
+            idx_unique_canvas_assignment
+        ON assignments (
+            canvas_course_id,
+            canvas_assignment_id
+        )
+        WHERE canvas_course_id IS NOT NULL
+        AND canvas_assignment_id IS NOT NULL
+    """)
 
 # -------- DATABASE INITIALIZATION --------
 
@@ -55,6 +98,7 @@ def initialize_database():
 
     with get_connection() as connection:
 
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS assignments (
 
@@ -98,7 +142,7 @@ def initialize_database():
                     DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
+        migrate_assignment_schema(connection)    
     print("[database] Database initialized successfully.")
 
 # -------- ASSIGNMENT CONFIGURATION --------

@@ -233,4 +233,136 @@ ASSIGNMENT_TOOL_SCHEMAS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "validate_study_plan",
+            "description": (
+                "Validate a study plan created by the agent. "
+                "The agent must independently decide which "
+                "assignments to study, how much time to allocate, "
+                "and why. This tool validates the proposed plan "
+                "against actual assignment records and the "
+                "available study time budget. "
+                "It does not generate or save a study plan."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "available_hours": {
+                        "type": "number",
+                        "description": (
+                            "Available study hours specified "
+                            "by the user."
+                        )
+                    },
+                    "allocations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "assignment_id": {
+                                    "type": "integer"
+                                },
+                                "hours": {
+                                    "type": "number"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "description": (
+                                        "Brief explanation of "
+                                        "why this assignment "
+                                        "receives this allocation."
+                                    )
+                                }
+                            },
+                            "required": [
+                                "assignment_id",
+                                "hours",
+                                "reason"
+                            ],
+                            "additionalProperties": False
+                        }
+                    }
+                },
+                "required": [
+                    "available_hours",
+                    "allocations"
+                ],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "validate_multi_day_study_plan",
+            "description": (
+                "Validate a multi-day study plan independently "
+                "designed by the agent. The agent decides which "
+                "assignments to study on each day, how much "
+                "time to allocate, and why. This tool validates "
+                "the proposal without generating a schedule "
+                "or modifying the database."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "date": {
+                                    "type": "string",
+                                    "description": (
+                                        "Local calendar date "
+                                        "in YYYY-MM-DD format."
+                                    )
+                                },
+                                "available_hours": {
+                                    "type": "number",
+                                    "description": (
+                                        "Study hours available "
+                                        "on this day."
+                                    )
+                                },
+                                "allocations": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "assignment_id": {
+                                                "type": "integer"
+                                            },
+                                            "hours": {
+                                                "type": "number"
+                                            },
+                                            "reason": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "assignment_id",
+                                            "hours",
+                                            "reason"
+                                        ],
+                                        "additionalProperties": False
+                                    }
+                                }
+                            },
+                            "required": [
+                                "date",
+                                "available_hours",
+                                "allocations"
+                            ],
+                            "additionalProperties": False
+                        }
+                    }
+                },
+                "required": ["days"],
+                "additionalProperties": False
+            }
+        }
+    },
 ]
